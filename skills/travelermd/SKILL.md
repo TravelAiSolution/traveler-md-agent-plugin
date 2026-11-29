@@ -130,7 +130,7 @@ list_trips  ->  pick trip_id  ->  read_trip  ->  update_trip with expected_versi
 
 Find the trip in one call rather than paging the whole collection:
 
-- `list_trips { query: "japan" }` matches case-insensitively against the title **and** the section content, so `query: "ryokan"` finds the trip that mentions one in its `accommodation` even when the title does not. Each hit carries `matched_sections` naming where the phrase was found.
+- `list_trips { query: "japan" }` matches case-insensitively against the title **and** the section content, so `query: "ryokan"` finds the trip that mentions one in its `accommodation` even when the title does not. A query with several words matches a trip only when every word appears in its title or its section content, in any order. A word the trip never states makes the whole query miss, so query with one place name or keyword at a time and add words only to narrow the result. Each hit carries `matched_sections` naming where a word of the query was found.
 - `status` narrows to a stage when the user is specific ("my booked trips").
 - `starts_after` / `starts_before` are inclusive `YYYY-MM-DD` bounds on the start date, and `sort: "start_date"` orders by soonest departure. "What is my next trip" is `sort: "start_date"`, `starts_after` set to today, `exclude_statuses: ["Cancelled", "Completed"]`, and `limit: 1`.
 

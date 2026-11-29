@@ -81,12 +81,12 @@ Each item: `trip_id`, `slug`, `title`, `status`, `start_date`, `end_date`, `dest
 
 Filters and ordering:
 
-| Argument                        | Behaviour                                                                                                                                                                            |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `query`                         | Case-insensitive substring searched across both the title **and** the trip's section content. `%` and `_` are matched literally.                                                     |
-| `starts_after`, `starts_before` | Inclusive `YYYY-MM-DD` bounds on `start_date`. Either one excludes trips that have no start date.                                                                                    |
-| `sort`                          | `recently_updated` (default, most recently edited first) or `start_date` (soonest departure first, undated trips last).                                                              |
-| `matched_sections`              | On a hit, the section names the `query` was found in. Absent when only the title matched, when there was no `query`, and for any matched section this client is not allowed to read. |
+| Argument                        | Behaviour                                                                                                                                                                                          |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `query`                         | Case-insensitive. A trip matches when every word of the query appears in its title or its section content, in any order. Only the first 8 distinct words count. `%` and `_` are matched literally. |
+| `starts_after`, `starts_before` | Inclusive `YYYY-MM-DD` bounds on `start_date`. Either one excludes trips that have no start date.                                                                                                  |
+| `sort`                          | `recently_updated` (default, most recently edited first) or `start_date` (soonest departure first, undated trips last).                                                                            |
+| `matched_sections`              | On a hit, the section names where a word of the `query` was found. Absent when only the title matched, when there was no `query`, and for any matched section this client is not allowed to read.  |
 
 `matched_sections` carries section names only, never the matching text. Read the content with `read_trip`.
 
