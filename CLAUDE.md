@@ -61,6 +61,21 @@ binding). `.oxfmtrc.json` holds the formatter settings; its `ignorePatterns` kee
 out because those files are vendored verbatim and must stay byte-for-byte identical to the
 published schemas.
 
+## Working in this repository
+
+- **Start in a worktree.** Do every change in a new git worktree on a new branch cut from
+  `origin/develop`: run `git fetch origin develop`, then
+  `git worktree add --no-track .claude/worktrees/<name> -b <branch> origin/develop`. Do not
+  switch branches or commit in the main checkout. It stays on its base branch. Remove the
+  worktree when its pull request is merged.
+- **Base branch.** Open the pull request into `develop`.
+- **Finish.** When the Definition of Done holds, commit with a conventional message
+  (`<type>: <description>`; types `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `perf`,
+  `ci`). This repository is public and a push cannot be withdrawn: push and open a pull request
+  only when a person asks in the current turn. Then watch its checks and fix what fails.
+- **Never push to `main` or `develop`.** Never merge a pull request unless a person asks.
+- **Never bypass a hook with `--no-verify`.** Fix the cause.
+
 ## Definition of Done
 
 1. **A change to the skill's claims ships with the evidence.** Do not edit a cap, a section name, a
@@ -73,6 +88,7 @@ published schemas.
    pnpm format:check
    pnpm lint:ci
    pnpm test
+   pnpm audit --audit-level=high
    ```
 3. **A failing gate means fixing the cause, not bypassing it.** Never `--no-verify`. Never add an
    oxlint-disable to quiet a lint rule; never delete or weaken a check in `scripts/` to make a run
@@ -181,7 +197,6 @@ someone has forked or cloned, a rewrite reaches nothing. Get it right the first 
   candidate fixes and any workaround in place. A fixed entry is deleted, never struck through.
 - **Everything you write here is public. See "Public repo" above before every commit and every pull
   request.**
-- **Never `git push` without an explicit ask in the current turn.**
 
 ## Branches and releases
 
