@@ -194,8 +194,11 @@ someone has forked or cloned, a rewrite reaches nothing. Get it right the first 
   blurb, example prompt and declared tool dependencies, and it restates no field that `plugin.json`
   owns. Keep it. `pnpm validate` checks each one, because no other client reads the file and a
   broken one is invisible at install time.
-- **The `agents/openai.yaml` checks are the weakest-sourced rules in `scripts/validate.mjs`.** Every
-  other host rule there was read off a shipping loader. These come from OpenAI's published
+- **The `agents/openai.yaml` checks are among the weakest-sourced rules in `scripts/validate.mjs`.**
+  Every other host rule there was read off a shipping loader, except two listing rules on
+  `extensions["com.openai"].interface`: the `supportURL` field and the 30-character bound on
+  `displayName` and `shortDescription`, both taken from OpenAI's published submission guide
+  (<https://developers.openai.com/plugins/deploy/submission>). These come from OpenAI's published
   skill-creator reference and its build-skills docs page, the same class of source the convention
   above warns can disagree with the implementation. The 25-64 character bound on
   `short_description` is documented author guidance, not an observed rejection threshold. Read a

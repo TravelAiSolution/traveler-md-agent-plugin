@@ -15,7 +15,7 @@
     "com.openai": {
       "interface": {
         "displayName": "Traveler.md",
-        "shortDescription": "A traveler's portable travel profile and trip plans.",
+        "shortDescription": "Travel profile and trip plans",
         "longDescription": "Traveler.md is a travel profile owned by the traveler rather than by any one app: how they like to fly, where they like to stay, who they usually travel with. Trip.md is the plan for a single trip. This plugin connects an agent to both over one MCP server, and carries the operational knowledge the tool schemas cannot: that a write replaces a section wholesale, that every update needs a version hash from a fresh read, and how to recover from each error the server returns.",
         "developerName": "TravelAI",
         "category": "Productivity",
@@ -23,6 +23,7 @@
         "websiteURL": "https://traveler.md",
         "privacyPolicyURL": "https://traveler.md/privacy",
         "termsOfServiceURL": "https://traveler.md/terms",
+        "supportURL": "https://traveler.md/about",
         "defaultPrompt": [
           "Read my Traveler.md profile before you plan anything.",
           "Remember that I prefer an aisle seat on long flights.",

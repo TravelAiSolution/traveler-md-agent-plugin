@@ -203,6 +203,22 @@ const CASES = [
       }),
   },
   {
+    what: 'a plaintext http support URL',
+    expect: 'interface.supportURL uses HTTPS',
+    apply: (d) =>
+      editJson(d, 'plugin.json', (m) => {
+        iface(m).interface.supportURL = 'http://traveler.md/about';
+      }),
+  },
+  {
+    what: 'a shortDescription past the documented 30-character listing limit',
+    expect: 'interface.shortDescription is at most 30 chars',
+    apply: (d) =>
+      editJson(d, 'plugin.json', (m) => {
+        iface(m).interface.shortDescription = 'x'.repeat(31);
+      }),
+  },
+  {
     // Renamed rather than repointed: the manifest keeps a path that looks
     // right, which is the way this actually breaks. A typo would be caught by
     // eye; a moved file would not.

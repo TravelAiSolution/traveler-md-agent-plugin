@@ -160,7 +160,7 @@ The skill documents each of these. It ships in the same package as the server co
 
 `plugin.json`'s top-level schema is closed: only `$schema`, `name`, `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords` and `extensions` are permitted. Hooks, agents, commands and similar features are not portable v1 components. If a client needs them, they belong under a reverse-domain namespace that client owns, either as an `extensions` object in the manifest or as a top-level `com.vendor.client/` directory.
 
-This package uses exactly one such namespace, `extensions["com.openai"]`, and only for how the plugin appears in an install listing: display name, category, listing copy, starter prompts, brand colour, the marks in `assets/` and the links to the privacy policy and terms. None of it changes what the plugin does, every other conforming client ignores it, and no portable component is declared there.
+This package uses exactly one such namespace, `extensions["com.openai"]`, and only for how the plugin appears in an install listing: display name, category, listing copy, starter prompts, brand colour, the marks in `assets/` and the links to the privacy policy, the terms and the support page. None of it changes what the plugin does, every other conforming client ignores it, and no portable component is declared there.
 
 The marks in `assets/` are the Traveler.md logo and icon. The MIT licence covers the contents of this repository as a work, and it is not a licence to use TravelAI's names or logos.
 
