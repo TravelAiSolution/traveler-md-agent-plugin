@@ -40,7 +40,7 @@ codex plugin add traveler-md@travelai
 
 The first command registers the marketplace this repository declares, named `travelai`. The second installs the one plugin in it. The traveler is asked to authorize on first use rather than at install time.
 
-The host reads the manifest at the repository root and finds the rest by convention: `skills/` and `mcp.json` are already where it looks, so there is no second manifest to keep in step. The host cannot infer how the plugin appears in an install listing. That metadata lives under `extensions["com.openai"]` in `plugin.json`. See [Portability across clients](#portability-across-clients).
+The host reads the manifest at the repository root and finds the rest by convention: `skills/` and `mcp.json` are already where it looks, so there is no second manifest to keep in step. The host cannot infer how the plugin appears in an install listing, or which skill to offer for setup. That metadata and that pointer live under `extensions["com.openai"]` in `plugin.json`. See [Portability across clients](#portability-across-clients).
 
 Cursor reads this package as well. It finds `skills/` and `mcp.json` the same way, and it takes the display name and logo for its listing from `.cursor-plugin/plugin.json`.
 
@@ -125,7 +125,7 @@ The file to put it in depends on the client: `CLAUDE.md` for Claude Code, `AGENT
 │   └── plugin.json                   # Cursor listing: display name and logo
 ├── .grok-plugin/
 │   └── plugin.json                   # Grok Build manifest
-└── scripts/                          # Validation tooling, not part of the plugin
+└── scripts/                          # Validation tooling and the OpenAI ZIP packer, not part of the plugin
 ```
 
 Agent Plugins v1 defines two portable component types, and this package ships both:
@@ -160,7 +160,7 @@ The skill documents each of these. It ships in the same package as the server co
 
 `plugin.json`'s top-level schema is closed: only `$schema`, `name`, `version`, `description`, `author`, `homepage`, `repository`, `license`, `keywords` and `extensions` are permitted. Hooks, agents, commands and similar features are not portable v1 components. If a client needs them, they belong under a reverse-domain namespace that client owns, either as an `extensions` object in the manifest or as a top-level `com.vendor.client/` directory.
 
-This package uses exactly one such namespace, `extensions["com.openai"]`, and only for how the plugin appears in an install listing: display name, category, listing copy, starter prompts, brand colour, the marks in `assets/` and the links to the privacy policy and terms. None of it changes what the plugin does, every other conforming client ignores it, and no portable component is declared there.
+This package uses exactly one such namespace, `extensions["com.openai"]`. It holds two things. The first is how the plugin appears in an install listing: display name, category, listing copy, starter prompts, brand colour, the marks in `assets/` and the links to the privacy policy, the terms and the support page. The second is `onboardingSkill`, a pointer to `skills/traveler-onboarding/SKILL.md`, which an OpenAI host can offer as a setup skill after install. That skill is one every client already loads from `skills/`, so the pointer adds no skill and no MCP configuration that other clients do not get. Every other conforming client ignores the namespace, and no portable component is declared there. The namespace also accepts `apps` and `hooks`, and this package declares neither, because either would make what the plugin does depend on which client installed it.
 
 The marks in `assets/` are the Traveler.md logo and icon. The MIT licence covers the contents of this repository as a work, and it is not a licence to use TravelAI's names or logos.
 
@@ -170,8 +170,10 @@ Cursor is the exception. It loads the root `plugin.json` as an Agent Plugin, but
 
 ## Working on this repo
 
-This package is content. There is no build step. Node 24 and pnpm are all you need, and `.nvmrc`
-pins the version.
+This package is content. There is no build step, apart from the optional OpenAI directory ZIP below. You need Node 24 and pnpm 11.9.0. `.nvmrc` pins
+Node 24, and `engines` in `package.json` requires `>=24 <25`. `engine-strict` in `.npmrc` makes
+`pnpm install` fail on any other Node version. Run `corepack enable` once to get the pnpm version
+that `packageManager` pins.
 
 ```bash
 pnpm install
@@ -189,6 +191,18 @@ The lint and format commands, and what each one is for, are in `CLAUDE.md`.
 | `pnpm validate`    | `plugin.json` and `mcp.json` satisfy the published 1.0.0 schemas (both closed, so an unknown field fails), plus the semantic rules the schemas cannot express: cross-file version match, HTTPS and no-credentials-in-headers, skill discovery, Agent Skills frontmatter, working relative links, path containment. It also covers the rules an OpenAI host enforces on `extensions["com.openai"]` and on `.agents/plugins/marketplace.json`, taken from that host's implementation rather than its documentation, because the two diverge. It checks that `.cursor-plugin/plugin.json` and `.grok-plugin/plugin.json` match `plugin.json` on every shared field, and that `.mcp.json` is a byte copy of `mcp.json`. |
 | `pnpm self-test`   | The checkers reject what they claim to. Injects one deliberate fault at a time, against `validate` and `check-drift` both, and asserts each is caught **by its intended check**, so a fault cannot be masked by an unrelated failure.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `pnpm check-drift` | The skill's section names, sentence caps, trip statuses, pagination limits and private-section flags still match what the MCP server advertises.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+
+### The OpenAI plugin directory ZIP
+
+```bash
+pnpm pack:openai    # writes dist/traveler-md-openai-<version>.zip
+```
+
+The OpenAI plugin directory takes a ZIP, and it requires `extensions["com.openai"].auth` on the remote MCP server entry in that ZIP's `mcp.json`. The committed `mcp.json` cannot carry the block: the Agent Plugins 1.0.0 server entry is a closed schema, and spec §7.2.1 makes a conforming client skip a server entry with an unknown field. So `scripts/pack-openai.mjs` adds the block when it builds the ZIP, and only the ZIP carries it.
+
+The block declares OAuth with a client ID metadata document (`client.mode` is `cimd`), so the ZIP holds no client ID and no secret. Its two endpoints are the `authorization_endpoint` and `token_endpoint` from the authorization server's published metadata at `https://connect.traveler.md/.well-known/oauth-authorization-server`. Update the constant in the script if that metadata changes.
+
+The ZIP contains only `plugin.json` (unchanged), `mcp.json` (with the block), `skills/`, `assets/`, `LICENSE` and `README.md`, at the archive root. Before it writes anything, the script checks that the auth block is complete for its mode, that every URL is HTTPS, that no secret-shaped key or value is present, that there is exactly one server and no headers, that no app or hook file is packed, and that no dotfile is packed. `pnpm validate` runs the same checks except the dotfile check, so `pnpm test` covers them without building the ZIP, and an untracked `.DS_Store` does not fail it. OpenAI's rules are at <https://developers.openai.com/plugins/deploy/submission> and <https://developers.openai.com/plugins/build/plugins>.
 
 The two Agent Plugins schemas are vendored under `scripts/schemas/1.0.0/`, fetched from their canonical URLs. Spec §10.1 forbids reassigning a published schema identifier to different contents, which is what makes vendoring safe. Clients are separately forbidden from fetching schemas at load time; validating in CI is fine.
 
@@ -220,7 +234,8 @@ Issues and pull requests are welcome.
 Branch prefixes are `feat/`, `fix/`, `chore/`, `ci/`, `docs/`, `refactor/`, `test/`, and commit
 subjects are conventional commits, lowercase.
 
-Before opening a PR, run the three gates CI runs: `pnpm format:check`, `pnpm lint:ci`, `pnpm test`.
+Before opening a PR, run the gates CI runs: `pnpm format:check`, `pnpm lint:ci`, `pnpm test` and
+`pnpm audit --audit-level=high`.
 If your change touches anything the skill asserts about the MCP server, say in the PR what you
 verified it against. A claim you cannot verify is better left out than guessed at, because an agent
 will act on it against a real traveler's data.

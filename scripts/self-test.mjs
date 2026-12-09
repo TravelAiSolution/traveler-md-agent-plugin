@@ -36,6 +36,7 @@ const GROK_MANIFEST = '.grok-plugin/plugin.json';
 // One skill's harness config stands in for all six: the check loops over every
 // skill directory, so a fault injected into any one of them exercises it.
 const OPENAI_YAML = 'skills/add-trip/agents/openai.yaml';
+const PACKER = 'scripts/pack-openai.mjs';
 
 // The Codex-facing metadata hangs off a reverse-domain namespace, so every case
 // that targets it would otherwise repeat the same two lookups and would break
@@ -167,6 +168,44 @@ const CASES = [
     apply: (d) => editJson(d, 'plugin.json', (m) => (iface(m).commands = './commands')),
   },
   {
+    // The host ignores a non-string value without a word, so the listing loses
+    // its setup skill and nothing says why.
+    what: 'an onboarding skill pointer that is not a string',
+    expect: 'onboardingSkill is a non-empty string',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (iface(m).onboardingSkill = true)),
+  },
+  {
+    what: 'an onboarding skill pointer without the documented "./" prefix',
+    expect: 'onboardingSkill starts with "./"',
+    apply: (d) =>
+      editJson(d, 'plugin.json', (m) => {
+        iface(m).onboardingSkill = 'skills/traveler-onboarding/SKILL.md';
+      }),
+  },
+  {
+    what: 'an onboarding skill pointer escaping the plugin root',
+    expect: 'onboardingSkill stays inside the plugin root',
+    apply: (d) =>
+      editJson(d, 'plugin.json', (m) => {
+        iface(m).onboardingSkill = './../elsewhere/SKILL.md';
+      }),
+  },
+  {
+    // Removed rather than repointed, the same way an interface asset breaks:
+    // the manifest keeps a path that still looks right.
+    what: 'an onboarding skill whose SKILL.md has been moved out from under it',
+    expect: 'onboardingSkill resolves to a file that exists',
+    apply: (d) => rmSync(join(d, 'skills/traveler-onboarding'), { recursive: true }),
+  },
+  {
+    what: 'an onboarding skill pointer at a file that is not a skill',
+    expect: 'onboardingSkill names the SKILL.md of a discovered skill',
+    apply: (d) =>
+      editJson(d, 'plugin.json', (m) => {
+        iface(m).onboardingSkill = './skills/travelermd/references/tools.md';
+      }),
+  },
+  {
     what: 'an interface field the host would silently ignore',
     expect: 'interface has no fields the host would ignore',
     apply: (d) => editJson(d, 'plugin.json', (m) => (iface(m).interface.iconUrl = 'x')),
@@ -199,6 +238,22 @@ const CASES = [
     apply: (d) =>
       editJson(d, 'plugin.json', (m) => {
         iface(m).interface.websiteURL = 'http://traveler.md';
+      }),
+  },
+  {
+    what: 'a plaintext http support URL',
+    expect: 'interface.supportURL uses HTTPS',
+    apply: (d) =>
+      editJson(d, 'plugin.json', (m) => {
+        iface(m).interface.supportURL = 'http://traveler.md/about';
+      }),
+  },
+  {
+    what: 'a shortDescription past the documented 30-character listing limit',
+    expect: 'interface.shortDescription is at most 30 chars',
+    apply: (d) =>
+      editJson(d, 'plugin.json', (m) => {
+        iface(m).interface.shortDescription = 'x'.repeat(31);
       }),
   },
   {
@@ -343,6 +398,80 @@ const CASES = [
     what: 'a tool dependency naming a server mcp.json does not declare',
     expect: 'value names a server declared in mcp.json',
     apply: (d) => editText(d, OPENAI_YAML, 'travelermd', 'traveler-md'),
+  },
+
+  // --- OpenAI plugin directory submission ZIP ---
+  //
+  // The auth block lives in one constant in the packer, so these faults are
+  // injected into the copied packer itself. validate.mjs imports it and runs
+  // the pack checks, which is the path these cases exercise.
+  {
+    what: 'an auth block with no tokenUrl',
+    expect: 'auth.tokenUrl is present',
+    apply: (d) =>
+      editText(d, PACKER, "  tokenUrl: 'https://connect.traveler.md/v1/oauth/token',\n", ''),
+  },
+  {
+    what: 'a plaintext http authorization endpoint',
+    expect: 'auth.authorizationUrl is an absolute HTTPS URL',
+    apply: (d) =>
+      editText(
+        d,
+        PACKER,
+        "'https://connect.traveler.md/v1/oauth/authorize'",
+        "'http://connect.traveler.md/v1/oauth/authorize'",
+      ),
+  },
+  {
+    what: 'a registrationUrl alongside the cimd client mode',
+    expect: 'auth.registrationUrl is present for and only for dcr',
+    apply: (d) =>
+      editText(
+        d,
+        PACKER,
+        "  client: { mode: 'cimd' },\n",
+        "  registrationUrl: 'https://connect.traveler.md/v1/oauth/register',\n  client: { mode: 'cimd' },\n",
+      ),
+  },
+  {
+    what: 'a client secret in the auth block',
+    expect: 'mcp.json carries no secret-shaped key or value',
+    apply: (d) =>
+      editText(
+        d,
+        PACKER,
+        "  client: { mode: 'cimd' },\n",
+        "  clientSecret: 'x',\n  client: { mode: 'cimd' },\n",
+      ),
+  },
+  {
+    what: 'an .app.json inside a packed directory',
+    expect: 'file list has no .app.json, apps/ or hooks/ path',
+    apply: (d) => writeFileSync(join(d, 'skills/travelermd/.app.json'), '{}\n'),
+  },
+  {
+    what: 'a hooks directory inside a packed directory',
+    expect: 'file list has no .app.json, apps/ or hooks/ path',
+    apply: (d) => {
+      mkdirSync(join(d, 'skills/travelermd/hooks'));
+      writeFileSync(join(d, 'skills/travelermd/hooks/hooks.json'), '{}\n');
+    },
+  },
+  {
+    what: 'an apps key in the com.openai extension',
+    expect: 'declares no apps or hooks under com.openai',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (iface(m).apps = {})),
+  },
+  {
+    what: 'a second server entry, which the directory cannot pack',
+    expect: 'openai pack declares exactly one MCP server',
+    apply: (d) => {
+      for (const f of ['mcp.json', '.mcp.json']) {
+        editJson(d, f, (m) => {
+          m.mcpServers.second = { type: 'streamable-http', url: 'https://example.com/mcp' };
+        });
+      }
+    },
   },
 
   // --- check-drift.mjs ---

@@ -1,6 +1,9 @@
 # dependencies
 node_modules/
 
+# built submission ZIPs (pnpm pack:openai)
+dist/
+
 # link checker
 .lycheecache
 
@@ -12,3 +15,6 @@ graphify-out
 
 # git worktrees
 .claude/worktrees/
+
+# local agent notes (bugs.md and similar); never publish from this public repo
+tasks/

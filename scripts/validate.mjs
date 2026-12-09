@@ -17,6 +17,7 @@ import { readFileSync, readdirSync, lstatSync, existsSync, realpathSync } from '
 import { join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { buildOpenAiMcp, checkOpenAiPack, listPackFiles } from './pack-openai.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SPEC_VERSION = '1.0.0';
@@ -215,6 +216,9 @@ if (!existsSync(mcpPath)) {
 // --- 3. Skill discovery and the Agent Skills format ------------------------
 
 const skillsDir = join(ROOT, 'skills');
+// Names of the skill directories whose SKILL.md every host discovers, so a
+// manifest field that points at a skill can be held to that same set.
+const discoveredSkills = new Set();
 if (!existsSync(skillsDir)) {
   pass('skills/ absent', 'allowed by spec 6.2');
 } else if (!lstatSync(skillsDir).isDirectory()) {
@@ -239,6 +243,7 @@ if (!existsSync(skillsDir)) {
       continue;
     }
     pass(`skills/${child.name}/SKILL.md discovered`);
+    discoveredSkills.add(child.name);
 
     const raw = readFileSync(skillMd, 'utf8');
     const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
@@ -380,18 +385,22 @@ if (!existsSync(skillsDir)) {
 //
 // What it does NOT infer is the install-surface metadata: without an override it
 // synthesises displayName from `name`, category "Other" and shortDescription
-// from the full `description`. That override is the one thing worth carrying,
-// and it belongs under extensions["com.openai"], which the closed 1.0.0 schema
-// permits and every other conforming client ignores. Codex reads exactly three
-// fields from it and gives it precedence over a .codex-plugin/plugin.json file,
-// which is why this package keeps a single manifest.
+// from the full `description`. That override belongs under
+// extensions["com.openai"], which the closed 1.0.0 schema permits and every
+// other conforming client ignores. The same namespace can also name an
+// onboarding skill, a pointer to one SKILL.md the package already ships. Codex
+// reads exactly four fields from it and gives it precedence over a
+// .codex-plugin/plugin.json file, which is why this package keeps a single
+// manifest.
 //
 // Every rule below is taken from the host implementation rather than the docs
-// page, because the two diverge. Anything the host silently drops is a failure
+// page, because the two diverge. The exceptions are `supportURL` and the
+// 30-character listing bounds, which come from the submission guide and are
+// marked where they are declared. Anything the host silently drops is a failure
 // here: a warning in someone else's log is not a signal we ever see.
 
 const CODEX_NS = 'com.openai';
-const CODEX_EXTENSION_FIELDS = new Set(['interface', 'apps', 'hooks']);
+const CODEX_EXTENSION_FIELDS = new Set(['interface', 'onboardingSkill', 'apps', 'hooks']);
 const CODEX_INTERFACE_FIELDS = new Set([
   'displayName',
   'shortDescription',
@@ -402,6 +411,10 @@ const CODEX_INTERFACE_FIELDS = new Set([
   'websiteURL',
   'privacyPolicyURL',
   'termsOfServiceURL',
+  // supportURL is from OpenAI's published submission guide, not the loader:
+  // the guide marks it required for MCP review. See the provenance note on
+  // CODEX_LISTING_TEXT_MAX below.
+  'supportURL',
   'defaultPrompt',
   'brandColor',
   'composerIcon',
@@ -416,7 +429,13 @@ const CODEX_INTERFACE_TEXT = [
   'developerName',
   'category',
 ];
-const CODEX_INTERFACE_URLS = ['websiteURL', 'privacyPolicyURL', 'termsOfServiceURL'];
+const CODEX_INTERFACE_URLS = ['websiteURL', 'privacyPolicyURL', 'termsOfServiceURL', 'supportURL'];
+// PROVENANCE, and it is weaker than the rest of this section. These bounds come
+// from OpenAI's published submission guide ("Listing metadata",
+// https://developers.openai.com/plugins/deploy/submission), not from the
+// loader: the directory documents both fields as at most 30 characters for a
+// public listing. Treat a failure as "outside what the vendor documents".
+const CODEX_LISTING_TEXT_MAX = { displayName: 30, shortDescription: 30 };
 const CODEX_ASSET_FIELDS = ['composerIcon', 'logo', 'logoDark'];
 // MAX_DEFAULT_PROMPT_COUNT and MAX_DEFAULT_PROMPT_LEN in the host's manifest
 // parser. Over either limit the extra prompts are dropped, not reported.
@@ -489,6 +508,15 @@ function checkCodexInterface(iface) {
     }
   }
 
+  for (const [field, max] of Object.entries(CODEX_LISTING_TEXT_MAX)) {
+    if (typeof iface[field] !== 'string') continue;
+    if (iface[field].length <= max) {
+      pass(`interface.${field} is at most ${max} chars`, `${iface[field].length} chars`);
+    } else {
+      fail(`interface.${field} is at most ${max} chars`, `${iface[field].length} chars`);
+    }
+  }
+
   if (iface.capabilities !== undefined) {
     const ok =
       Array.isArray(iface.capabilities) &&
@@ -539,6 +567,60 @@ function checkCodexInterface(iface) {
   }
 }
 
+// The open-source host's manifest loader reads `onboardingSkill` in
+// resolve_openai_onboarding_skill: a string, resolved as a manifest path inside
+// the plugin root, and a non-string value is ignored without a word. The loader
+// also accepts the path without its `./` prefix, but the published plugin docs
+// require the prefix, so this check holds the stricter form. The loader does not
+// check that the file is a skill. This check does: the pointer has to name a
+// SKILL.md that every host already discovers under skills/, so it can never
+// reach a skill only one client loads.
+function checkOnboardingSkill(value) {
+  const field = `${CODEX_NS} onboardingSkill`;
+  if (typeof value !== 'string' || value.length === 0) {
+    fail(`${field} is a non-empty string`, String(value));
+    return;
+  }
+  pass(`${field} is a non-empty string`);
+
+  if (!value.startsWith('./')) {
+    fail(`${field} starts with "./"`, value);
+    return;
+  }
+  pass(`${field} starts with "./"`);
+
+  const rest = value.slice(2);
+  const abs = resolve(ROOT, rest);
+  const contained =
+    rest.length > 0 &&
+    !rest.startsWith('/') &&
+    !rest.split('/').includes('..') &&
+    abs.startsWith(ROOT + sep);
+  if (!contained) {
+    fail(`${field} stays inside the plugin root`, value);
+    return;
+  }
+  pass(`${field} stays inside the plugin root`);
+
+  if (!existsSync(abs) || !lstatSync(abs).isFile()) {
+    fail(`${field} resolves to a file that exists`, value);
+    return;
+  }
+  pass(`${field} resolves to a file that exists`);
+
+  const parts = relative(ROOT, abs).split(sep);
+  const isSkill =
+    parts.length === 3 &&
+    parts[0] === 'skills' &&
+    parts[2] === 'SKILL.md' &&
+    discoveredSkills.has(parts[1]);
+  if (isSkill) {
+    pass(`${field} names the SKILL.md of a discovered skill`, value);
+  } else {
+    fail(`${field} names the SKILL.md of a discovered skill`, value);
+  }
+}
+
 if (manifest) {
   const extension = manifest.extensions?.[CODEX_NS];
   if (extension === undefined) {
@@ -560,6 +642,12 @@ if (manifest) {
       fail(`${CODEX_NS} interface is an object`, typeof extension.interface);
     } else {
       checkCodexInterface(extension.interface);
+    }
+
+    if (extension.onboardingSkill === undefined) {
+      pass(`${CODEX_NS} extension names no onboarding skill`);
+    } else {
+      checkOnboardingSkill(extension.onboardingSkill);
     }
   }
 }
@@ -604,8 +692,9 @@ if (existsSync(skillsDir) && lstatSync(skillsDir).isDirectory()) {
 // is invisible to every other client, and a skill without it still loads: the
 // host synthesises a display name from `name` and a blurb from `description`.
 //
-// PROVENANCE, and it is weaker than the rest of this file. Every other host rule
-// here was read off a shipping loader. These come from OpenAI's published
+// PROVENANCE, and it is weaker than most of this file. Every other host rule
+// here, apart from the listing rules marked in section 4, was read off a
+// shipping loader. These come from OpenAI's published
 // skill-creator reference and its build-skills docs page, which is the same class
 // of source the repo's conventions warn can disagree with the implementation.
 // The 25-64 character bound on short_description in particular is documented
@@ -992,7 +1081,40 @@ function checkHostManifest(path, absentDetail, requiredComponents) {
   }
 }
 
-// --- 7. Path containment (spec 4.1) ---------------------------------------
+// --- 7. OpenAI plugin directory submission ZIP -----------------------------
+//
+// scripts/pack-openai.mjs adds extensions["com.openai"].auth to the server
+// entry at pack time, because the committed mcp.json has to stay inside the
+// closed 1.0.0 server entry. The same checks the packer runs before it writes
+// the ZIP run here on the pack it would build, so a broken auth block or a
+// stray app or hook file fails `pnpm test` without anyone building the ZIP.
+// The dotfile check is left to the packer, so an untracked .DS_Store does not
+// fail validation here.
+
+if (manifest && existsSync(mcpPath)) {
+  let mcpDoc;
+  try {
+    mcpDoc = readJson('mcp.json');
+  } catch {
+    // Already reported as a parse failure in section 2.
+  }
+  if (mcpDoc) {
+    const packResults = checkOpenAiPack({
+      mcp: buildOpenAiMcp(mcpDoc),
+      manifest,
+      files: listPackFiles(ROOT),
+    });
+    for (const r of packResults) {
+      if (r.ok) {
+        pass(r.name, r.detail);
+      } else {
+        fail(r.name, r.detail);
+      }
+    }
+  }
+}
+
+// --- 8. Path containment (spec 4.1) ---------------------------------------
 
 let escapes = 0;
 for (const file of walk(ROOT)) {

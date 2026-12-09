@@ -14,6 +14,7 @@
     "self-test": "node scripts/self-test.mjs",
     "check-drift": "node scripts/check-drift.mjs",
     "test": "pnpm validate && pnpm self-test && pnpm check-drift",
+    "pack:openai": "node scripts/pack-openai.mjs",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
     "lint:ci": "oxlint --deny-warnings",
