@@ -5,8 +5,9 @@ Guidance for Claude Code working in this repository.
 ## Project shape
 
 This repo is an [Agent Plugins v1.0.0](https://agent-plugins.org/specification) package for the
-traveler.md MCP server. **It is content, not an application.** There is no build, no server, no
-framework. The deliverables are:
+traveler.md MCP server. **It is content, not an application.** There is no server and no
+framework. The only build step is `pnpm pack:openai`, which zips these files for the OpenAI plugin
+directory (see Conventions). The deliverables are:
 
 ```
 plugin.json                  # portable manifest (closed schema, 10 permitted fields)
@@ -18,7 +19,7 @@ assets/                      # brand marks referenced by the install-surface met
 .agents/plugins/             # marketplace entry: distribution, not a plugin component
 .cursor-plugin/plugin.json   # Cursor listing metadata only: displayName + logo
 .grok-plugin/plugin.json     # Grok Build manifest: shared fields + logo, no components
-scripts/                     # validation tooling ONLY, not part of the plugin
+scripts/                     # validation tooling and the OpenAI ZIP packer, not part of the plugin
 ```
 
 The single most important property is that **the skill's factual claims are true**. It states
@@ -42,6 +43,9 @@ pnpm self-test      # injects faults one at a time, into BOTH checkers, and asse
                     # vacuously (SELFTEST_CONCURRENCY=1 to serialise when debugging)
 pnpm check-drift    # the skill's tables vs scripts/fixtures/live-surface.json
 pnpm test           # all three, in that order
+pnpm pack:openai    # builds dist/traveler-md-openai-<version>.zip for the OpenAI
+                    # plugin directory, after the checks validate runs plus
+                    # one more: no dotfile in the pack
 
 pnpm lint           # oxlint: fast local pass, warnings allowed
 pnpm lint:ci        # oxlint --deny-warnings: the CI gate
@@ -165,6 +169,17 @@ someone has forked or cloned, a rewrite reaches nothing. Get it right the first 
   non-managed, so a host prompts the traveler to trust them before anything runs. Nothing portable
   goes in a vendor namespace, and no second manifest: a `.codex-plugin/plugin.json` would restate
   `name` and `version` with nothing keeping them in step, and the `extensions` entry wins anyway.
+  This rule is about `plugin.json`. The OpenAI plugin directory submission ZIP also needs
+  `extensions["com.openai"].auth` on the MCP server entry, and that block is added only at pack time
+  by `scripts/pack-openai.mjs`, never committed: the 1.0.0 server entry is closed, and spec 7.2.1
+  makes a conforming client skip a server entry with an unknown field. The values live in one
+  constant in that script, and their source is the authorization server's published metadata
+  (`https://connect.traveler.md/.well-known/oauth-authorization-server`). The ZIP is an allow-list:
+  root `plugin.json` and `mcp.json`, `skills/`, `assets/`, `LICENSE` and `README.md`. `pnpm validate`
+  runs the packer's checks on every test run, so the block and the file list are checked without a
+  ZIP being built. The one exception is the dotfile check: only `pnpm pack:openai` runs it, so an
+  untracked `.DS_Store` does not fail `pnpm validate`, but it does stop the ZIP. OpenAI's rules are at <https://developers.openai.com/plugins/deploy/submission>
+  and <https://developers.openai.com/plugins/build/plugins>.
 - **`.cursor-plugin/plugin.json` is listing metadata only.** (`.grok-plugin/plugin.json` follows the
   same rules and `pnpm validate` runs the same checks on it.)
   Cursor loads the root `plugin.json` as an Agent Plugin but takes `displayName` and `logo` only
@@ -179,8 +194,11 @@ someone has forked or cloned, a rewrite reaches nothing. Get it right the first 
   blurb, example prompt and declared tool dependencies, and it restates no field that `plugin.json`
   owns. Keep it. `pnpm validate` checks each one, because no other client reads the file and a
   broken one is invisible at install time.
-- **The `agents/openai.yaml` checks are the weakest-sourced rules in `scripts/validate.mjs`.** Every
-  other host rule there was read off a shipping loader. These come from OpenAI's published
+- **The `agents/openai.yaml` checks are among the weakest-sourced rules in `scripts/validate.mjs`.**
+  Every other host rule there was read off a shipping loader, except two listing rules on
+  `extensions["com.openai"].interface`: the `supportURL` field and the 30-character bound on
+  `displayName` and `shortDescription`, both taken from OpenAI's published submission guide
+  (<https://developers.openai.com/plugins/deploy/submission>). These come from OpenAI's published
   skill-creator reference and its build-skills docs page, the same class of source the convention
   above warns can disagree with the implementation. The 25-64 character bound on
   `short_description` is documented author guidance, not an observed rejection threshold. Read a
