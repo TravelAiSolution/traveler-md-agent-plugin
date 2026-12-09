@@ -1,6 +1,9 @@
 # dependencies
 node_modules/
 
+# built submission ZIPs (pnpm pack:openai)
+dist/
+
 # link checker
 .lycheecache
 

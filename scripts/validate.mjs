@@ -17,6 +17,7 @@ import { readFileSync, readdirSync, lstatSync, existsSync, realpathSync } from '
 import { join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { buildOpenAiMcp, checkOpenAiPack, listPackFiles } from './pack-openai.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SPEC_VERSION = '1.0.0';
@@ -393,7 +394,9 @@ if (!existsSync(skillsDir)) {
 // manifest.
 //
 // Every rule below is taken from the host implementation rather than the docs
-// page, because the two diverge. Anything the host silently drops is a failure
+// page, because the two diverge. The exceptions are `supportURL` and the
+// 30-character listing bounds, which come from the submission guide and are
+// marked where they are declared. Anything the host silently drops is a failure
 // here: a warning in someone else's log is not a signal we ever see.
 
 const CODEX_NS = 'com.openai';
@@ -408,6 +411,10 @@ const CODEX_INTERFACE_FIELDS = new Set([
   'websiteURL',
   'privacyPolicyURL',
   'termsOfServiceURL',
+  // supportURL is from OpenAI's published submission guide, not the loader:
+  // the guide marks it required for MCP review. See the provenance note on
+  // CODEX_LISTING_TEXT_MAX below.
+  'supportURL',
   'defaultPrompt',
   'brandColor',
   'composerIcon',
@@ -422,7 +429,13 @@ const CODEX_INTERFACE_TEXT = [
   'developerName',
   'category',
 ];
-const CODEX_INTERFACE_URLS = ['websiteURL', 'privacyPolicyURL', 'termsOfServiceURL'];
+const CODEX_INTERFACE_URLS = ['websiteURL', 'privacyPolicyURL', 'termsOfServiceURL', 'supportURL'];
+// PROVENANCE, and it is weaker than the rest of this section. These bounds come
+// from OpenAI's published submission guide ("Listing metadata",
+// https://developers.openai.com/plugins/deploy/submission), not from the
+// loader: the directory documents both fields as at most 30 characters for a
+// public listing. Treat a failure as "outside what the vendor documents".
+const CODEX_LISTING_TEXT_MAX = { displayName: 30, shortDescription: 30 };
 const CODEX_ASSET_FIELDS = ['composerIcon', 'logo', 'logoDark'];
 // MAX_DEFAULT_PROMPT_COUNT and MAX_DEFAULT_PROMPT_LEN in the host's manifest
 // parser. Over either limit the extra prompts are dropped, not reported.
@@ -492,6 +505,15 @@ function checkCodexInterface(iface) {
       pass(`interface.${field} is a non-empty string`);
     } else {
       fail(`interface.${field} is a non-empty string`, String(iface[field]));
+    }
+  }
+
+  for (const [field, max] of Object.entries(CODEX_LISTING_TEXT_MAX)) {
+    if (typeof iface[field] !== 'string') continue;
+    if (iface[field].length <= max) {
+      pass(`interface.${field} is at most ${max} chars`, `${iface[field].length} chars`);
+    } else {
+      fail(`interface.${field} is at most ${max} chars`, `${iface[field].length} chars`);
     }
   }
 
@@ -670,8 +692,9 @@ if (existsSync(skillsDir) && lstatSync(skillsDir).isDirectory()) {
 // is invisible to every other client, and a skill without it still loads: the
 // host synthesises a display name from `name` and a blurb from `description`.
 //
-// PROVENANCE, and it is weaker than the rest of this file. Every other host rule
-// here was read off a shipping loader. These come from OpenAI's published
+// PROVENANCE, and it is weaker than most of this file. Every other host rule
+// here, apart from the listing rules marked in section 4, was read off a
+// shipping loader. These come from OpenAI's published
 // skill-creator reference and its build-skills docs page, which is the same class
 // of source the repo's conventions warn can disagree with the implementation.
 // The 25-64 character bound on short_description in particular is documented
@@ -1058,7 +1081,40 @@ function checkHostManifest(path, absentDetail, requiredComponents) {
   }
 }
 
-// --- 7. Path containment (spec 4.1) ---------------------------------------
+// --- 7. OpenAI plugin directory submission ZIP -----------------------------
+//
+// scripts/pack-openai.mjs adds extensions["com.openai"].auth to the server
+// entry at pack time, because the committed mcp.json has to stay inside the
+// closed 1.0.0 server entry. The same checks the packer runs before it writes
+// the ZIP run here on the pack it would build, so a broken auth block or a
+// stray app or hook file fails `pnpm test` without anyone building the ZIP.
+// The dotfile check is left to the packer, so an untracked .DS_Store does not
+// fail validation here.
+
+if (manifest && existsSync(mcpPath)) {
+  let mcpDoc;
+  try {
+    mcpDoc = readJson('mcp.json');
+  } catch {
+    // Already reported as a parse failure in section 2.
+  }
+  if (mcpDoc) {
+    const packResults = checkOpenAiPack({
+      mcp: buildOpenAiMcp(mcpDoc),
+      manifest,
+      files: listPackFiles(ROOT),
+    });
+    for (const r of packResults) {
+      if (r.ok) {
+        pass(r.name, r.detail);
+      } else {
+        fail(r.name, r.detail);
+      }
+    }
+  }
+}
+
+// --- 8. Path containment (spec 4.1) ---------------------------------------
 
 let escapes = 0;
 for (const file of walk(ROOT)) {
