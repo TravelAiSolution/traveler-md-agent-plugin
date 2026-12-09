@@ -17,6 +17,7 @@ import { readFileSync, readdirSync, lstatSync, existsSync, realpathSync } from '
 import { join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { buildOpenAiMcp, checkOpenAiPack, listPackFiles } from './pack-openai.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SPEC_VERSION = '1.0.0';
@@ -992,7 +993,38 @@ function checkHostManifest(path, absentDetail, requiredComponents) {
   }
 }
 
-// --- 7. Path containment (spec 4.1) ---------------------------------------
+// --- 7. OpenAI plugin directory submission ZIP -----------------------------
+//
+// scripts/pack-openai.mjs adds extensions["com.openai"].auth to the server
+// entry at pack time, because the committed mcp.json has to stay inside the
+// closed 1.0.0 server entry. The same checks the packer runs before it writes
+// the ZIP run here on the pack it would build, so a broken auth block or a
+// stray file fails `pnpm test` without anyone building the ZIP.
+
+if (manifest && existsSync(mcpPath)) {
+  let mcpDoc;
+  try {
+    mcpDoc = readJson('mcp.json');
+  } catch {
+    // Already reported as a parse failure in section 2.
+  }
+  if (mcpDoc) {
+    const packResults = checkOpenAiPack({
+      mcp: buildOpenAiMcp(mcpDoc),
+      manifest,
+      files: listPackFiles(ROOT),
+    });
+    for (const r of packResults) {
+      if (r.ok) {
+        pass(r.name, r.detail);
+      } else {
+        fail(r.name, r.detail);
+      }
+    }
+  }
+}
+
+// --- 8. Path containment (spec 4.1) ---------------------------------------
 
 let escapes = 0;
 for (const file of walk(ROOT)) {

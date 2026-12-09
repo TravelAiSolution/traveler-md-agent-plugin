@@ -36,6 +36,7 @@ const GROK_MANIFEST = '.grok-plugin/plugin.json';
 // One skill's harness config stands in for all six: the check loops over every
 // skill directory, so a fault injected into any one of them exercises it.
 const OPENAI_YAML = 'skills/add-trip/agents/openai.yaml';
+const PACKER = 'scripts/pack-openai.mjs';
 
 // The Codex-facing metadata hangs off a reverse-domain namespace, so every case
 // that targets it would otherwise repeat the same two lookups and would break
@@ -343,6 +344,80 @@ const CASES = [
     what: 'a tool dependency naming a server mcp.json does not declare',
     expect: 'value names a server declared in mcp.json',
     apply: (d) => editText(d, OPENAI_YAML, 'travelermd', 'traveler-md'),
+  },
+
+  // --- OpenAI plugin directory submission ZIP ---
+  //
+  // The auth block lives in one constant in the packer, so these faults are
+  // injected into the copied packer itself. validate.mjs imports it and runs
+  // the pack checks, which is the path these cases exercise.
+  {
+    what: 'an auth block with no tokenUrl',
+    expect: 'auth.tokenUrl is present',
+    apply: (d) =>
+      editText(d, PACKER, "  tokenUrl: 'https://connect.traveler.md/v1/oauth/token',\n", ''),
+  },
+  {
+    what: 'a plaintext http authorization endpoint',
+    expect: 'auth.authorizationUrl is an absolute HTTPS URL',
+    apply: (d) =>
+      editText(
+        d,
+        PACKER,
+        "'https://connect.traveler.md/v1/oauth/authorize'",
+        "'http://connect.traveler.md/v1/oauth/authorize'",
+      ),
+  },
+  {
+    what: 'a registrationUrl alongside the cimd client mode',
+    expect: 'auth.registrationUrl is present for and only for dcr',
+    apply: (d) =>
+      editText(
+        d,
+        PACKER,
+        "  client: { mode: 'cimd' },\n",
+        "  registrationUrl: 'https://connect.traveler.md/v1/oauth/register',\n  client: { mode: 'cimd' },\n",
+      ),
+  },
+  {
+    what: 'a client secret in the auth block',
+    expect: 'mcp.json carries no secret-shaped key or value',
+    apply: (d) =>
+      editText(
+        d,
+        PACKER,
+        "  client: { mode: 'cimd' },\n",
+        "  clientSecret: 'x',\n  client: { mode: 'cimd' },\n",
+      ),
+  },
+  {
+    what: 'an .app.json inside a packed directory',
+    expect: 'file list has no .app.json, apps/ or hooks/ path',
+    apply: (d) => writeFileSync(join(d, 'skills/travelermd/.app.json'), '{}\n'),
+  },
+  {
+    what: 'a hooks directory inside a packed directory',
+    expect: 'file list has no .app.json, apps/ or hooks/ path',
+    apply: (d) => {
+      mkdirSync(join(d, 'skills/travelermd/hooks'));
+      writeFileSync(join(d, 'skills/travelermd/hooks/hooks.json'), '{}\n');
+    },
+  },
+  {
+    what: 'an apps key in the com.openai extension',
+    expect: 'declares no apps or hooks under com.openai',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (iface(m).apps = {})),
+  },
+  {
+    what: 'a second server entry, which the directory cannot pack',
+    expect: 'openai pack declares exactly one MCP server',
+    apply: (d) => {
+      for (const f of ['mcp.json', '.mcp.json']) {
+        editJson(d, f, (m) => {
+          m.mcpServers.second = { type: 'streamable-http', url: 'https://example.com/mcp' };
+        });
+      }
+    },
   },
 
   // --- check-drift.mjs ---
