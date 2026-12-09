@@ -999,7 +999,9 @@ function checkHostManifest(path, absentDetail, requiredComponents) {
 // entry at pack time, because the committed mcp.json has to stay inside the
 // closed 1.0.0 server entry. The same checks the packer runs before it writes
 // the ZIP run here on the pack it would build, so a broken auth block or a
-// stray file fails `pnpm test` without anyone building the ZIP.
+// stray app or hook file fails `pnpm test` without anyone building the ZIP.
+// The dotfile check is left to the packer, so an untracked .DS_Store does not
+// fail validation here.
 
 if (manifest && existsSync(mcpPath)) {
   let mcpDoc;

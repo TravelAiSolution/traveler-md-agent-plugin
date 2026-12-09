@@ -17,7 +17,8 @@
 //   https://developers.openai.com/plugins/build/plugins
 //
 // The pure parts are exported so scripts/validate.mjs runs the same checks on
-// every `pnpm test` without writing a ZIP. Run directly, this script checks the
+// every `pnpm test` without writing a ZIP, except the dotfile check, which only
+// this script runs. Run directly, this script checks the
 // pack and writes the ZIP only if every check passes.
 //
 // Exit code 0 = the ZIP was written. 1 = a check failed and nothing was written.
@@ -220,8 +221,10 @@ function findSecrets(node, path = '') {
  *   mcp      the OpenAI mcp.json object (after buildOpenAiMcp)
  *   manifest the plugin.json object
  *   files    the archive paths (listPackFiles)
+ *   rejectDotfiles  also fail on any dotfile in `files`; the packer sets it,
+ *                   `pnpm validate` does not
  */
-export function checkOpenAiPack({ mcp, manifest, files }) {
+export function checkOpenAiPack({ mcp, manifest, files, rejectDotfiles = false }) {
   const results = [];
   const r = (ok, name, detail) => results.push({ ok, name, detail });
 
@@ -271,12 +274,17 @@ export function checkOpenAiPack({ mcp, manifest, files }) {
     appHookPaths.join(', ') || undefined,
   );
 
-  const dotfiles = files.filter((f) => f.split('/').some((p) => p.startsWith('.')));
-  r(
-    dotfiles.length === 0,
-    'openai pack file list has no dotfiles',
-    dotfiles.join(', ') || undefined,
-  );
+  // Packer only. An untracked editor file such as .DS_Store under skills/ is
+  // harmless in the repo, so `pnpm validate` does not fail on it, but it must
+  // never reach the ZIP.
+  if (rejectDotfiles) {
+    const dotfiles = files.filter((f) => f.split('/').some((p) => p.startsWith('.')));
+    r(
+      dotfiles.length === 0,
+      'openai pack file list has no dotfiles',
+      dotfiles.join(', ') || undefined,
+    );
+  }
 
   const manifests = files.filter((f) => f === 'plugin.json' || f.endsWith('/plugin.json'));
   r(
@@ -378,7 +386,7 @@ function main() {
   const mcp = buildOpenAiMcp(JSON.parse(readFileSync(join(ROOT, 'mcp.json'), 'utf8')));
   const files = listPackFiles(ROOT);
 
-  const results = checkOpenAiPack({ mcp, manifest, files });
+  const results = checkOpenAiPack({ mcp, manifest, files, rejectDotfiles: true });
   const failures = results.filter((x) => !x.ok);
   for (const x of results) {
     console.log(`${x.ok ? 'PASS' : 'FAIL'}  ${x.name}${x.detail ? `: ${x.detail}` : ''}`);

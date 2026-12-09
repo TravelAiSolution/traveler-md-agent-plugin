@@ -44,7 +44,8 @@ pnpm self-test      # injects faults one at a time, into BOTH checkers, and asse
 pnpm check-drift    # the skill's tables vs scripts/fixtures/live-surface.json
 pnpm test           # all three, in that order
 pnpm pack:openai    # builds dist/traveler-md-openai-<version>.zip for the OpenAI
-                    # plugin directory, after the same checks validate runs
+                    # plugin directory, after the checks validate runs plus
+                    # one more: no dotfile in the pack
 
 pnpm lint           # oxlint: fast local pass, warnings allowed
 pnpm lint:ci        # oxlint --deny-warnings: the CI gate
@@ -176,7 +177,8 @@ someone has forked or cloned, a rewrite reaches nothing. Get it right the first 
   (`https://connect.traveler.md/.well-known/oauth-authorization-server`). The ZIP is an allow-list:
   root `plugin.json` and `mcp.json`, `skills/`, `assets/`, `LICENSE` and `README.md`. `pnpm validate`
   runs the packer's checks on every test run, so the block and the file list are checked without a
-  ZIP being built. OpenAI's rules are at <https://developers.openai.com/plugins/deploy/submission>
+  ZIP being built. The one exception is the dotfile check: only `pnpm pack:openai` runs it, so an
+  untracked `.DS_Store` does not fail `pnpm validate`, but it does stop the ZIP. OpenAI's rules are at <https://developers.openai.com/plugins/deploy/submission>
   and <https://developers.openai.com/plugins/build/plugins>.
 - **`.cursor-plugin/plugin.json` is listing metadata only.** (`.grok-plugin/plugin.json` follows the
   same rules and `pnpm validate` runs the same checks on it.)
