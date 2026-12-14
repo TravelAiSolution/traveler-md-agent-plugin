@@ -4,8 +4,9 @@
 //   1. JSON Schema validation of plugin.json and mcp.json against the published
 //      1.0.0 schemas (vendored under scripts/schemas/, fetched from their
 //      canonical URLs). Both are CLOSED schemas, so an unknown field is a real
-//      failure. Spec 10.1 forbids reassigning a published schema identifier to
-//      different contents, which is what makes vendoring safe.
+//      failure, with one named exception: the top-level `logo` in plugin.json
+//      (see TOP_LEVEL_EXCEPTION below). Spec 10.1 forbids reassigning a published
+//      schema identifier to different contents, which is what makes vendoring safe.
 //   2. The semantic and structural requirements the schemas cannot express:
 //      component discovery, path containment, MCP URL and header rules, the
 //      cross-file version match, and Agent Skills frontmatter.
@@ -14,7 +15,7 @@
 
 import Ajv2020 from 'ajv/dist/2020.js';
 import { readFileSync, readdirSync, lstatSync, existsSync, realpathSync } from 'node:fs';
-import { join, dirname, relative, resolve, sep } from 'node:path';
+import { join, dirname, extname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import { buildOpenAiMcp, checkOpenAiPack, listPackFiles } from './pack-openai.mjs';
@@ -62,6 +63,45 @@ function ajvValidate(schemaFile, doc, label) {
 }
 
 // --- 1. Manifest -----------------------------------------------------------
+//
+// The one top-level field plugin.json may carry beyond the closed 1.0.0 schema.
+// Google Antigravity reads a plugin's listing icon only from a top-level `logo`
+// (observed from its CLI validator, `agy plugin validate`): the same key under
+// extensions["com.google.antigravity"] is flagged as unknown, and a second
+// manifest shadows this one. Why a closed-schema package may carry it is in
+// CLAUDE.md, under Conventions. The field is removed before schema validation
+// and checked on its own below. Any other unknown top-level field still fails.
+const TOP_LEVEL_EXCEPTION = 'logo';
+const LOGO_EXTENSIONS = new Set(['.png', '.svg', '.jpg', '.jpeg', '.webp']);
+
+function checkTopLevelLogo(value) {
+  const field = 'plugin.json top-level logo';
+  if (typeof value !== 'string' || value.length === 0) {
+    fail(`${field} is a non-empty string`, String(value));
+    return;
+  }
+  if (value.startsWith('/') || /^[a-zA-Z]:/.test(value)) {
+    fail(`${field} is a relative path`, value);
+    return;
+  }
+  const abs = resolve(ROOT, value);
+  if (value.split(/[/\\]/).includes('..') || !abs.startsWith(ROOT + sep)) {
+    fail(`${field} stays inside the package`, value);
+    return;
+  }
+  if (!LOGO_EXTENSIONS.has(extname(value).toLowerCase())) {
+    fail(
+      `${field} has an image extension Antigravity accepts`,
+      `${value}; expected one of ${[...LOGO_EXTENSIONS].join(', ')}`,
+    );
+    return;
+  }
+  if (!existsSync(abs) || !lstatSync(abs).isFile()) {
+    fail(`${field} names a file that exists`, value);
+    return;
+  }
+  pass(`${field} names an image file inside the package`, value);
+}
 
 let manifest;
 if (!existsSync(join(ROOT, 'plugin.json'))) {
@@ -76,7 +116,9 @@ if (!existsSync(join(ROOT, 'plugin.json'))) {
 }
 
 if (manifest) {
-  ajvValidate('plugin.schema.json', manifest, 'plugin.json');
+  const { [TOP_LEVEL_EXCEPTION]: logo, ...schemaManifest } = manifest;
+  ajvValidate('plugin.schema.json', schemaManifest, 'plugin.json');
+  if (logo !== undefined) checkTopLevelLogo(logo);
 
   if (manifest.$schema === PLUGIN_SCHEMA_ID) {
     pass(`plugin.json targets Agent Plugins ${SPEC_VERSION}`);

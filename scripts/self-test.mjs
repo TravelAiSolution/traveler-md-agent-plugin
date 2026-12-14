@@ -70,6 +70,38 @@ const CASES = [
     apply: (d) => editJson(d, 'plugin.json', (m) => (m.hooks = {})),
   },
   {
+    // The top-level `logo` exception is one exact key. A neighbouring name has
+    // to stay a schema violation.
+    what: 'an unknown top-level field next to the permitted logo',
+    expect: 'plugin.json schema violation',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (m.logoDark = 'assets/logo-dark.png')),
+  },
+  {
+    what: 'a top-level logo whose file does not exist',
+    expect: 'plugin.json top-level logo names a file that exists',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (m.logo = 'assets/missing.png')),
+  },
+  {
+    what: 'a top-level logo path escaping the package',
+    expect: 'plugin.json top-level logo stays inside the package',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (m.logo = '../elsewhere/icon.png')),
+  },
+  {
+    what: 'a top-level logo given as an absolute path',
+    expect: 'plugin.json top-level logo is a relative path',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (m.logo = '/assets/icon.png')),
+  },
+  {
+    what: 'a top-level logo that is not a string',
+    expect: 'plugin.json top-level logo is a non-empty string',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (m.logo = true)),
+  },
+  {
+    what: 'a top-level logo in a format Antigravity does not accept',
+    expect: 'plugin.json top-level logo has an image extension Antigravity accepts',
+    apply: (d) => editJson(d, 'plugin.json', (m) => (m.logo = 'assets/icon.gif')),
+  },
+  {
     what: 'uppercase plugin name',
     expect: 'plugin.json schema violation',
     apply: (d) => editJson(d, 'plugin.json', (m) => (m.name = 'Traveler-MD')),
