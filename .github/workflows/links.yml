@@ -61,8 +61,8 @@ jobs:
           # without a commit here.
           lycheeVersion: v0.24.2
           # The whole repo, letting lychee.toml do the excluding, rather than a
-          # hand-listed file set: the previous list omitted CLAUDE.md and
-          # AGENTS.md, so the spec and docs-site links they cite went unchecked.
+          # hand-listed file set: the previous list omitted CLAUDE.md, so the
+          # spec and docs-site links it cites went unchecked.
           args: >-
             --config lychee.toml
             --cache
