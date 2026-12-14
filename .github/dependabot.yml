@@ -5,6 +5,8 @@ version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
+    # Pull requests go to develop, the integration branch, and reach main with a release.
+    target-branch: develop
     schedule:
       interval: weekly
     cooldown:
