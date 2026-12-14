@@ -10,7 +10,7 @@ framework. The only build step is `pnpm pack:openai`, which zips these files for
 directory (see Conventions). The deliverables are:
 
 ```
-plugin.json                  # portable manifest (closed schema, 10 permitted fields)
+plugin.json                  # portable manifest (closed schema, 10 permitted fields, plus `logo`)
 mcp.json                     # one streamable-http MCP server (closed schema)
 .mcp.json                    # byte copy of mcp.json, for Grok Build (pnpm validate checks it)
 skills/travelermd/           # the mechanics skill: SKILL.md + references/
@@ -184,6 +184,14 @@ someone has forked or cloned, a rewrite reaches nothing. Get it right the first 
   ZIP being built. The one exception is the dotfile check: only `pnpm pack:openai` runs it, so an
   untracked `.DS_Store` does not fail `pnpm validate`, but it does stop the ZIP. OpenAI's rules are at <https://developers.openai.com/plugins/deploy/submission>
   and <https://developers.openai.com/plugins/build/plugins>.
+- **`plugin.json` carries one top-level field outside the closed schema: `logo`.** Google
+  Antigravity reads a plugin's listing icon only from a top-level `logo` (observed from its CLI
+  validator, `agy plugin validate`). The same key under `extensions["com.google.antigravity"]` is
+  flagged as unknown, and a `.antigravity-plugin/plugin.json` shadows the root manifest, so neither
+  is an option. Spec §5.2 makes an unknown top-level field non-fatal: a conforming client reports
+  and ignores it. `pnpm validate` removes exactly this key before the schema check and then checks
+  that it is a relative path inside the package, with an image extension Antigravity accepts, naming
+  a file that exists. Any other unknown top-level field still fails. Do not add a second exception.
 - **`.cursor-plugin/plugin.json` is listing metadata only.** (`.grok-plugin/plugin.json` follows the
   same rules and `pnpm validate` runs the same checks on it.)
   Cursor loads the root `plugin.json` as an Agent Plugin but takes `displayName` and `logo` only
